@@ -6,14 +6,11 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
 
 func resourceTsuruServiceInstanceGrant() *schema.Resource {
@@ -59,15 +56,10 @@ func resourceTsuruServiceInstanceGrantCreate(ctx context.Context, d *schema.Reso
 	instance := d.Get("service_instance").(string)
 	team := d.Get("team").(string)
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		_, err := provider.TsuruClient.ServiceApi.ServiceInstanceGrant(ctx, service, instance, team)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(fmt.Errorf("unable to grant permission to team %s on %s %s: %w", team, service, instance, err))
+			return fmt.Errorf("unable to grant permission to team %s on %s %s: %w", team, service, instance, err)
 		}
 		return nil
 	})

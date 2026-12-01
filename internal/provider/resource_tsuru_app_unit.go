@@ -6,13 +6,11 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
@@ -93,15 +91,10 @@ func resourceTsuruApplicationUnitsCreate(ctx context.Context, d *schema.Resource
 		return diag.Errorf("App has more running units for process %s than defined, update your tf file", process)
 	} else if delta > 0 {
 
-		err = resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+		err = tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 			_, err = provider.TsuruClient.AppApi.UnitsAdd(ctx, app, deltaRequest)
 			if err != nil {
-				if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-					if isRetryableError(apiError.Body()) {
-						return resource.RetryableError(err)
-					}
-				}
-				return resource.NonRetryableError(fmt.Errorf("unable to add units to %s %s: %w", app, process, err))
+				return fmt.Errorf("unable to add units to %s %s: %w", app, process, err)
 			}
 			return nil
 		})

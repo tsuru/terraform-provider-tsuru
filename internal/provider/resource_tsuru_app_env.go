@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
 	"github.com/tsuru/go-tsuruclient/pkg/tsuru"
@@ -84,18 +83,13 @@ func resourceTsuruApplicationEnvironmentCreate(ctx context.Context, d *schema.Re
 		envs.Norestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		if len(envs.Envs) == 0 {
-			return resource.NonRetryableError(errors.New("no environment variables to create"))
+			return errors.New("no environment variables to create")
 		}
 		resp, err := provider.TsuruClient.AppApi.EnvSet(ctx, app, *envs)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
+			return err
 		}
 
 		defer resp.Body.Close()
@@ -161,20 +155,12 @@ func resourceTsuruApplicationEnvironmentUpdate(ctx context.Context, d *schema.Re
 		envs.Norestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		if len(envs.Envs) == 0 {
-			return resource.NonRetryableError(errors.New("no environment variables to update"))
+			return errors.New("no environment variables to update")
 		}
 		_, err := provider.TsuruClient.AppApi.EnvSet(ctx, app, *envs)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)
@@ -194,21 +180,13 @@ func resourceTsuruApplicationEnvironmentDelete(ctx context.Context, d *schema.Re
 		noRestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		_, err := provider.TsuruClient.AppApi.EnvSet(ctx, app, tsuru_client.EnvSetData{
 			Envs:      []tsuru.Env{},
 			ManagedBy: "terraform",
 			Norestart: noRestart,
 		})
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)

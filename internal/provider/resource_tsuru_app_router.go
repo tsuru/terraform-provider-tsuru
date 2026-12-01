@@ -6,13 +6,11 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
@@ -74,15 +72,10 @@ func resourceTsuruApplicationRouterCreate(ctx context.Context, d *schema.Resourc
 		Opts: options,
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		_, err := provider.TsuruClient.AppApi.AppRouterAdd(ctx, appName, router)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(fmt.Errorf("unable to create router: %w", err))
-			}
+			return fmt.Errorf("unable to create router: %w", err)
 		}
 		d.SetId(createID([]string{appName, name}))
 		return nil
@@ -153,17 +146,9 @@ func resourceTsuruApplicationRouterUpdate(ctx context.Context, d *schema.Resourc
 		Opts: options,
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		_, err := provider.TsuruClient.AppApi.AppRouterUpdate(ctx, appName, name, router)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)

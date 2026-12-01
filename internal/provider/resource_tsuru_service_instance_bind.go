@@ -6,13 +6,11 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
@@ -92,7 +90,7 @@ func resourceTsuruServiceInstanceBindCreate(ctx context.Context, d *schema.Resou
 		idToSet = createID([]string{service, instance, "tsuru-job", jobName})
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		var resp *http.Response
 		var err error
 		if appName != "" {
@@ -103,12 +101,7 @@ func resourceTsuruServiceInstanceBindCreate(ctx context.Context, d *schema.Resou
 			resp, err = provider.TsuruClient.ServiceApi.JobServiceInstanceBind(ctx, service, instance, jobName, tsuru_client.JobServiceInstanceBind{})
 		}
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
+			return err
 		}
 		defer resp.Body.Close()
 		logTsuruStream(resp.Body)
@@ -193,7 +186,7 @@ func resourceTsuruServiceInstanceBindDelete(ctx context.Context, d *schema.Resou
 		noRestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		var err error
 		if appName != "" {
 			_, err = provider.TsuruClient.ServiceApi.ServiceInstanceUnbind(ctx, service, instance, appName, tsuru_client.ServiceInstanceUnbind{
@@ -202,15 +195,7 @@ func resourceTsuruServiceInstanceBindDelete(ctx context.Context, d *schema.Resou
 		} else {
 			_, err = provider.TsuruClient.ServiceApi.JobServiceInstanceUnbind(ctx, service, instance, jobName, tsuru_client.JobServiceInstanceUnbind{})
 		}
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)

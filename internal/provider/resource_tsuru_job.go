@@ -6,11 +6,9 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/tsuru/go-tsuruclient/pkg/tsuru"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
@@ -142,17 +140,9 @@ func resourceTsuruJobCreate(ctx context.Context, d *schema.ResourceData, meta in
 		return diag.FromErr(err)
 	}
 
-	err = resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err = tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		_, err = provider.TsuruClient.JobApi.CreateJob(ctx, job)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.Errorf("unable to create job %s: %v", job.Name, err)
@@ -188,15 +178,10 @@ func resourceTsuruJobUpdate(ctx context.Context, d *schema.ResourceData, meta in
 		}
 	}
 
-	err = resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err = tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		resp, err := provider.TsuruClient.JobApi.UpdateJob(ctx, jobName, job)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
+			return err
 		}
 
 		defer resp.Body.Close()
@@ -256,17 +241,9 @@ func resourceTsuruJobDelete(ctx context.Context, d *schema.ResourceData, meta in
 	provider := meta.(*tsuruProvider)
 	name := d.Id()
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		_, err := provider.TsuruClient.JobApi.DeleteJob(ctx, name)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.Errorf("unable to delete job %s: %v", name, err)
