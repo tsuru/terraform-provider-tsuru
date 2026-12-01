@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.21.0](https://github.com/tsuru/terraform-provider-tsuru/compare/v2.20.2...v2.21.0) (2026-12-01)
+
+
+### Features
+
+* add tsuru_pool data source ([#102](https://github.com/tsuru/terraform-provider-tsuru/issues/102)) ([3d91ca3](https://github.com/tsuru/terraform-provider-tsuru/commit/3d91ca3c56f99c2368f947670ded717abfbd1913))
+
+
+### Bug Fixes
+
+* drop tsuru_app_cname and tsuru_app_router from state when removed outside terraform ([#98](https://github.com/tsuru/terraform-provider-tsuru/issues/98)) ([3668185](https://github.com/tsuru/terraform-provider-tsuru/commit/3668185d43c3f6c1d5b651ba6df485bdabddfa88))
+* report non-API errors from all retried tsuru calls ([#105](https://github.com/tsuru/terraform-provider-tsuru/issues/105)) ([98c2c1e](https://github.com/tsuru/terraform-provider-tsuru/commit/98c2c1ee29d9bce1b93cd76a636fcd9afdcdf11d))
+
 ## [2.20.2](https://github.com/tsuru/terraform-provider-tsuru/compare/v2.20.1...v2.20.2) (2026-11-11)
 
 
