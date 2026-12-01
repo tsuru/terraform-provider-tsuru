@@ -1,9 +1,17 @@
 package provider
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
 
@@ -596,4 +604,48 @@ func TestCheckProcessesListsChangesWhenNewEmpty(t *testing.T) {
 	assert.Equal(t, expectedOld, old)
 	assert.Equal(t, expectedNew, new)
 	assert.Equal(t, expectedBoth, both)
+}
+
+func TestTsuruRetry(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/locked") {
+			w.WriteHeader(http.StatusConflict)
+			w.Write([]byte("event locked"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte("token not found"))
+	}))
+	defer server.Close()
+	client := tsuru_client.NewAPIClient(&tsuru_client.Configuration{BasePath: server.URL, HTTPClient: http.DefaultClient})
+	_, lockedErr := client.AuthApi.TeamTokenDelete(context.Background(), "locked")
+	_, notFoundErr := client.AuthApi.TeamTokenDelete(context.Background(), "missing")
+	require.Error(t, lockedErr)
+	require.Error(t, notFoundErr)
+
+	tests := []struct {
+		name      string
+		errs      []error // returned by successive calls; nil after the list ends
+		wantErr   bool
+		wantCalls int
+	}{
+		{"wrapped event lock is retried", []error{fmt.Errorf("unable to add team grant: %w", lockedErr)}, false, 2},
+		{"other API error fails", []error{notFoundErr}, true, 1},
+		{"non-API error fails", []error{errors.New("connection reset")}, true, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := schema.TestResourceDataRaw(t, map[string]*schema.Schema{}, map[string]interface{}{})
+			calls := 0
+			err := tsuruRetry(context.Background(), d, schema.TimeoutCreate, func() error {
+				calls++
+				if calls <= len(tt.errs) {
+					return tt.errs[calls-1]
+				}
+				return nil
+			})
+			assert.Equal(t, tt.wantErr, err != nil, "err: %v", err)
+			assert.Equal(t, tt.wantCalls, calls)
+		})
+	}
 }
