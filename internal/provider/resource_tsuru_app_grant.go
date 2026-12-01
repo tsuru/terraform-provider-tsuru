@@ -6,15 +6,12 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
 
 func resourceTsuruApplicationGrant() *schema.Resource {
@@ -54,19 +51,14 @@ func resourceTsuruApplicationGrantCreate(ctx context.Context, d *schema.Resource
 	app := d.Get("app").(string)
 	team := d.Get("team").(string)
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		response, err := provider.TsuruClient.AppApi.AppTeamGrant(ctx, app, team)
 		// ignore teams already granted for this app
-		if response.StatusCode == http.StatusConflict {
+		if response != nil && response.StatusCode == http.StatusConflict {
 			return nil
 		}
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(fmt.Errorf("unable to add team grant: %v", err))
-			}
+			return fmt.Errorf("unable to add team grant: %w", err)
 		}
 		return nil
 	})
@@ -116,15 +108,10 @@ func resourceTsuruApplicationGrantDelete(ctx context.Context, d *schema.Resource
 	app := d.Get("app").(string)
 	team := d.Get("team").(string)
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutDelete), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutDelete, func() error {
 		_, err := provider.TsuruClient.AppApi.AppTeamRevoke(ctx, app, team)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(fmt.Errorf("unable to revoke team grant: %v", err))
+			return fmt.Errorf("unable to revoke team grant: %w", err)
 		}
 		return nil
 	})

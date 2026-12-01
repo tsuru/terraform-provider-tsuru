@@ -6,11 +6,9 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
 )
@@ -129,15 +127,10 @@ func resourceTsuruTokenCreate(ctx context.Context, d *schema.ResourceData, meta 
 		teamToken.ExpiresIn = int64(duration.Seconds())
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		token, _, err := provider.TsuruClient.AuthApi.TeamTokenCreate(ctx, teamToken)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
+			return err
 		}
 		d.SetId(token.TokenId)
 		return nil
@@ -196,17 +189,9 @@ func resourceTsuruTokenUpdate(ctx context.Context, d *schema.ResourceData, meta 
 		teamToken.ExpiresIn = int64(duration.Seconds())
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		_, _, err := provider.TsuruClient.AuthApi.TeamTokenUpdate(ctx, tokenId, teamToken)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.Errorf("unable to update token %s: %v", tokenId, err)
@@ -219,17 +204,9 @@ func resourceTsuruTokenDelete(ctx context.Context, d *schema.ResourceData, meta 
 	provider := meta.(*tsuruProvider)
 	tokenId := d.Id()
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutDelete), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutDelete, func() error {
 		_, err := provider.TsuruClient.AuthApi.TeamTokenDelete(ctx, tokenId)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.Errorf("unable to delete token %s: %v", tokenId, err)

@@ -6,11 +6,9 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
@@ -90,15 +88,10 @@ func resourceTsuruVolumeBindCreate(ctx context.Context, d *schema.ResourceData, 
 		bindData.Norestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		resp, err := provider.TsuruClient.VolumeApi.VolumeBind(ctx, name, bindData)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
+			return err
 		}
 
 		defer resp.Body.Close()
@@ -172,17 +165,9 @@ func resourceTsuruVolumeBindDelete(ctx context.Context, d *schema.ResourceData, 
 		bindData.Norestart = true
 	}
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutDelete), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutDelete, func() error {
 		_, err := provider.TsuruClient.VolumeApi.VolumeUnbind(ctx, name, bindData)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/tsuru/go-tsuruclient/pkg/tsuru"
 	tsuru_client "github.com/tsuru/go-tsuruclient/pkg/tsuru"
@@ -67,18 +66,13 @@ func resourceTsuruJobEnvironmentCreate(ctx context.Context, d *schema.ResourceDa
 	envs.Envs = append(envs.Envs, envsFromResource(d.Get("environment_variables"), false)...)
 	envs.Envs = append(envs.Envs, envsFromResource(d.Get("private_environment_variables"), true)...)
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		if len(envs.Envs) == 0 {
-			return resource.NonRetryableError(errors.New("no environment variables to create"))
+			return errors.New("no environment variables to create")
 		}
 		resp, err := provider.TsuruClient.JobApi.JobEnvSet(ctx, job, *envs)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
+			return err
 		}
 
 		defer resp.Body.Close()
@@ -143,17 +137,9 @@ func resourceTsuruJobEnvironmentUpdate(ctx context.Context, d *schema.ResourceDa
 	if len(envs.Envs) == 0 {
 		return diag.Errorf("No environment variables to update")
 	}
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		_, err := provider.TsuruClient.JobApi.JobEnvSet(ctx, job, *envs)
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-				return resource.NonRetryableError(err)
-			}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)
@@ -167,21 +153,13 @@ func resourceTsuruJobEnvironmentDelete(ctx context.Context, d *schema.ResourceDa
 
 	job := d.Id()
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutUpdate, func() error {
 		_, err := provider.TsuruClient.JobApi.JobEnvSet(ctx, job, tsuru_client.EnvSetData{
 			Envs:        []tsuru.Env{},
 			ManagedBy:   "terraform",
 			PruneUnused: true,
 		})
-		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(err)
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)

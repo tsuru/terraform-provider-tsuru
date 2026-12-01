@@ -219,15 +219,10 @@ func resourceTsuruApplicationAutoscaleSet(ctx context.Context, d *schema.Resourc
 		autoscale.Behavior.ScaleDown = scaleDown
 	}
 
-	err = resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err = tsuruRetry(ctx, d, schema.TimeoutCreate, func() error {
 		_, err = provider.TsuruClient.AppApi.AutoScaleAdd(ctx, app, autoscale)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(fmt.Errorf("unable to create autoscale %s %s: %v", app, process, err))
+			return fmt.Errorf("unable to create autoscale %s %s: %w", app, process, err)
 		}
 		return nil
 	})
@@ -321,15 +316,10 @@ func resourceTsuruApplicationAutoscaleDelete(ctx context.Context, d *schema.Reso
 	app := d.Get("app").(string)
 	process := d.Get("process").(string)
 
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutDelete), func() *resource.RetryError {
+	err := tsuruRetry(ctx, d, schema.TimeoutDelete, func() error {
 		_, err := provider.TsuruClient.AppApi.AutoScaleRemove(ctx, app, process)
 		if err != nil {
-			if apiError, ok := errors.AsType[tsuru_client.GenericOpenAPIError](err); ok {
-				if isRetryableError(apiError.Body()) {
-					return resource.RetryableError(err)
-				}
-			}
-			return resource.NonRetryableError(fmt.Errorf("unable to remove autoscale %s %s: %w", app, process, err))
+			return fmt.Errorf("unable to remove autoscale %s %s: %w", app, process, err)
 		}
 		return nil
 	})
