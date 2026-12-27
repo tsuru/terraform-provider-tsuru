@@ -212,6 +212,10 @@ func resourceTsuruWebhookRead(ctx context.Context, d *schema.ResourceData, meta 
 	webhook, _, err := provider.TsuruClient.EventApi.WebhookGet(ctx, id)
 
 	if err != nil {
+		if isNotFoundError(err) {
+			d.SetId("")
+			return nil
+		}
 		return diag.FromErr(err)
 	}
 
